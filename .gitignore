@@ -22,6 +22,8 @@ eggs/
 .eggs/
 lib/
 lib64/
+# web/lib/ is the site's own code (API client, helpers), not a Python build folder.
+!web/lib/
 parts/
 sdist/
 var/
@@ -88,6 +90,8 @@ venv.bak/
 .ipynb_checkpoints
 */.ipynb_checkpoints/*
 *.ipynb
+# The Colab notebooks of the study are part of the method and are kept in git.
+!notebooks/*.ipynb
 
 # Jupyter Notebook config
 .jupyter
@@ -204,6 +208,10 @@ data/raw/**/*.json
 data/raw/**/*.csv
 data/raw/**/*.txt
 data/raw/**/*.xml
+data/raw/**/*.pdf
+data/raw/**/*.html
+# The official lists' URLs, dates and checksums, so anyone can fetch the same files.
+!data/raw/coverage_audit_v1/manifest.json
 !data/raw/README.md
 !data/raw/.gitkeep
 
@@ -300,11 +308,7 @@ logs/**/*.log
 !logs/README.md
 !logs/.gitkeep
 
-# Streamlit logs
-src/8_streamlit_app/*.log
-src/8_streamlit_app/nohup.out
-src/7_streamlit_app/*.log
-streamlit.log
+# Background job output
 nohup.out
 
 # Run outputs
@@ -319,6 +323,8 @@ outputs/
 results/**/*.csv
 # Audit sheets are small and record the hand-checked labels, so keep them.
 !results/audit/*.csv
+# The author's blind rating sheets are hand-entered evidence too.
+!results/queries/**/*.csv
 results/**/*.pkl
 results/experiments/
 results/runs/
@@ -400,12 +406,6 @@ site/
 _site/
 
 # ============================================================================
-# STREAMLIT SPECIFIC
-# ============================================================================
-.streamlit/secrets.toml
-.streamlit/config.toml
-
-# ============================================================================
 # CLAUDE CODE / TASKS
 # ============================================================================
 .claude/
@@ -458,19 +458,6 @@ MODERN_UI_TRANSFORMATION_GUIDE.md
 !**/README.md
 
 # ============================================================================
-# NEXT.JS FRONTEND
-# ============================================================================
-frontend/.next/
-frontend/node_modules/
-frontend/.env*.local
-frontend/out/
-frontend/build/
-frontend/npm-debug.log*
-frontend/yarn-debug.log*
-frontend/yarn-error.log*
-frontend/.pnpm-debug.log*
-
-# ============================================================================
 # END OF .gitignore
 # ============================================================================
 
@@ -483,6 +470,25 @@ data/corpus_v1/staging/
 # The corpus snapshot is archived on Zenodo and Hugging Face, not kept in git (decision 0004);
 # the manifest (checksums) and sample_v1.jsonl stay in git.
 data/corpus_v1/records.jsonl.gz
+
+# Passages and search indexes are rebuilt from the snapshot (decision 0023); the passage manifest is committed
+data/passages/*.jsonl.gz
+data/passages/pyserini_input/
+data/indexes/
+
+# Web interface (web/): dependencies, builds and test output
+web/node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+web/tsconfig.tsbuildinfo
+web/test-results/
+web/playwright-report/
+
+# Coverage-audit sample and matching sheet
+!results/coverage_audit/*.csv
+# Neo4j export: rebuilt on demand by src/graph/neo4j_export.py, published with the snapshots
+data/graph/neo4j_v1/
 
 # Vercel CLI link (contains projectId/orgId; not meant to be shared)
 .vercel/

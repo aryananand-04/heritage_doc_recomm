@@ -9,7 +9,7 @@ and who decided it. Counts come from the files named; nothing here replaces them
 author review" means the change was made while building the corpus and is marked
 in its file for the author to confirm or reverse.
 
-Last updated: 19 November 2026.
+Last updated: 23 November 2026.
 
 ## 1. Audit of the old corpus
 
@@ -105,14 +105,94 @@ After the people and style scans, the seeds went from 1,215 to 1,196.
 | A city and its district share a name | Lucknow and Lucknow district | A full name wins over a short form made from another entity's name | same file | Rule |
 | Two different places share a name | Patan (two towns), Bijapur | Kept as candidates in the links file with confidence 1/n, not in the record's entity links | same file | Rule |
 | A qualified entity also has unqualified aliases | Pala dynasty (Kamarupa) also has the alias "Pala dynasty" | The qualifier applies to all of an entity's names | same file | Rule |
-| Most Chicago records give only "India" as their place | 239 of 347 linked to India only | Accepted; reported | `results/linking/object_links_v1.json` | Accepted limit |
+| Most Chicago records give only "India" as their place | 238 of 347 linked to India only | Accepted; reported | `results/linking/object_links_v1.json` | Accepted limit |
+| The Met's culture field names periods as well as places | "Indian, Mughal" on arms and armour | The Met culture field is also read as a period field, matched only against polities (period links 335 → 552) | `src/corpus/link_objects.py` | Rule |
+| Many Met objects say only "Indian" or nothing finer | 839 of 2,881, mostly Islamic Art and Arms and Armor | Linked to India only and counted as unlinked; no detail is invented | `results/linking/object_links_v1.json`, `docs/data_card.md` | Accepted limit |
+| A place name is also an ordinary word in an object's title | "Kangan" (a town) matched objects titled "Kangan (Bracelet)", *kangan* being a bangle | Left as a layer 3 mention (never a core link); measured by the link check | `data/corpus_v1/links_v1.jsonl.gz` | Accepted limit |
+
+## 8. The snapshot
+
+| Found | Example | Change | Recorded in | Decided by |
+| --- | --- | --- | --- | --- |
+| The same object or page was reached by more than one collector or list | Objects found by seed name and again by place; temples in the class list that are also another entity's article | Merged into one record with all entity links (176) | `data/corpus_v1/manifest.json` | Rule |
+| The snapshot passed the 50 MB limit for git (52 MB) | — | Kept out of git; the manifest, a 103-record sample and the data card stay in git; the snapshot and raw responses go to Zenodo and Hugging Face at release | decision 0004, `.gitignore` | Author |
 
 Link precision per layer is measured on the author's check of
 `results/linking/link_check_sample_v1.csv` (200 links).
 
-## 8. Checks waiting for the author
+## 9. The core graph
+
+| Found | Example | Change | Recorded in | Decided by |
+| --- | --- | --- | --- | --- |
+| Museum objects' own Wikidata items say which museum holds them, so the holding museum became the top hub and linked objects by source | Cleveland Museum of Art, 2,797 "location" (P276) edges | Statement edges to the five source institutions (Cleveland, Met, Art Institute of Chicago, Wellcome Collection, Internet Archive) are skipped and counted (2,798) | `src/graph/core_graph.py`, `results/graph/core_v1.json` | Author (21 Nov 2026) |
+
+## 10. Explorer data (interface)
+
+| Found | Example | Change | Recorded in | Decided by |
+| --- | --- | --- | --- | --- |
+| Some entities have more than one truthy coordinate (P625) | Rivers, regions, serial sites | The first truthy statement is the map point; the count is reported | `src/explorer/build.py`, `results/explorer/explorer_v1.json` (`several`) | Rule, during the build (22 Nov 2026), pending author review |
+| One coordinate is on another globe | A value with globe Q405 (the Moon) | Not placed | same files (`not_earth`) | Rule, during the build, pending author review |
+| Two corpus sites carry coordinates that look wrong on Wikidata | Kali Masjid (Q121843253) at longitude -77.5, likely a sign error; Jama Masjid, Kanchipuram (Q6127159) placed in Iran | Not changed: the map draws India only, so they do not show; to be corrected on Wikidata or by hand later | `results/explorer/explorer_v1.json` (outside the India box) | Pending author review |
+| A corpus site is placed in Liverpool | Sri Muthumariyamman Temple (Q19605756) | Not changed; possibly a different temple that passed the scope check, to be checked by hand | same file | Pending author review |
+| Wrong Kannada label on Wikidata | Konark Sun Temple (Q752091) has the Kannada label of the Kalka–Shimla Railway | None yet: pending author review (fix on Wikidata, or override the label in the gazetteer) | found while writing `src/graph/neo4j_export.py` examples, 2026-11-22 | pending author review |
+
+## 10b. Linking queries to entities
+
+| Found | Example | Change | Recorded in | Decided by |
+| --- | --- | --- | --- | --- |
+| The object linker's word pattern splits Hindi and Kannada words at their vowel signs | "जामा मस्जिद" became "ज म मस ज द" | The query linker uses its own normalisation that keeps letters and combining marks of every script; the object linker is left as is (it reads English museum fields) | `src/graph_retrieval/linker.py` | Rule, during the build (22 Nov 2026) |
+| Very short aliases are ordinary words or abbreviations | "up" (Uttar Pradesh), "boy", "sen", "una" | Latin-script names under four letters are matched only when they are a place's main label (Goa, Leh, Diu) | same file | Rule, during the build, pending author review |
+| One generic word is the whole name of four entities | "fort" | Never matched on its own ("Agra Fort" still matches) | same file | Rule, during the build, pending author review |
+
+## 10c. Text seen while building search
+
+| Found | Example | Change | Recorded in | Decided by |
+| --- | --- | --- | --- | --- |
+| Some Wikipedia extracts keep section-heading markup | "== Location ==" inside the Chennakeshava Temple article | Hidden in search snippets only; the records are unchanged until the week-5 cleaning, where the markup is to be removed from the text | `server/keyword.py` | Rule, during the build (22 Nov 2026), pending author review |
+
+## 11. Checks waiting for the author
 
 - Scope of the neighbour sample: `results/probes/neighbour_select_v1.md` (50 entities).
 - Scope of the class-based list sample: `results/probes/class_list_sample_v1.md` (50 entities).
 - Link check: `results/linking/link_check_sample_v1.csv` (200 links, `correct` column).
 - Hand-scan rows marked "pending author review" in `data/seeds/curated/people_scan.csv` and `style_scan.csv`.
+- Explorer coordinates: the three sites listed in section 10 (two likely wrong coordinates, one possibly out of scope).
+- Coverage-audit lists: the rules in section 12, and a spot check of parsed rows against the PDFs.
+
+## 14. Where a community lies (decision 0035)
+
+| Found | Example | Change | Recorded in | Decided by |
+| --- | --- | --- | --- | --- |
+| Some communities' places spread across the country, so a median point would sit where none of them is | The "Chennai" community holds Indo-Saracenic buildings across India | A centre only when the middle half of latitudes and longitudes each spans 3 degrees or less, with at least 3 placed | `src/explorer/build.py`, `results/explorer/explorer_v1.json` | Rule, during the build, pending author review |
+
+## 13. Photographs of entities (decision 0034)
+
+| Found | Example | Change | Recorded in | Decided by |
+| --- | --- | --- | --- | --- |
+| Some Commons file names are so long that 50 in one request exceed the URL limit | Tuti-nama page scans, over 150 characters each | Requests batched by URL length as well as count | `src/explorer/commons_images.py` | Rule, during the build, pending author review |
+| Two files have a licence name but no licence link | see `results/explorer/entity_images_v1.json`, "licence without a link" | Left out, so every shown photograph can link its licence | same report | Rule, during the build, pending author review |
+| Commons artist fields hold HTML, talk-page links and long personal notes | "Timothy A. Gonsalves. Feel free to use my photos, but please mention me..." | The credit shows the name; the full field is kept as `artist_note` | `entity_images.jsonl.gz` | Rule, during the build, pending author review |
+| Documents "about" a hub would borrow the hub's photograph and place | The Imperial Gazetteer volumes are about India (Q668) | A hub never lends a document its photograph or place | `server/components.py`, `picture()`, `portrait()` | Rule, during the build, pending author review |
+
+## 12. Coverage-audit lists (decision 0032)
+
+Found while parsing the official lists into rows (`src/coverage_audit/lists.py`); every difference from a list's
+own figures is in `results/coverage_audit/lists_v1.md`.
+
+| Found | Example | Change | Recorded in | Decided by |
+| --- | --- | --- | --- | --- |
+| Madhya Pradesh's live list page returns 404 | `archaeology.mp.gov.in/en-us/Monuments/Protected-Monuments`, 23 Nov 2026 | The Internet Archive copy of 20 Oct 2021 is the version used (497 rows) | `data/raw/coverage_audit_v1/manifest.json` | Author (0032) |
+| The ASI list spells a state and two circles differently on different pages | "N.C.T. of Delhi" against "N.C.T. Delhi"; "Jabalpur", "Raiganj" without "Circle" | The page-1 summary's spelling is used throughout | `ASI_STATE_SPELLING`, `ASI_CIRCLE_SPELLING` in the parser | Rule, during parsing, pending author review |
+| One ASI entry runs over three pages | Fatehpur Sikri (Agra Circle 33), pages 110-112 | Text without a serial number joins the entry above it | parser | Rule, during parsing, pending author review |
+| The Karnataka PDF prints Mandya's section twice | Pages 14-18 and 32-36, same 31 entries | The second copy is dropped (31 entries) | `lists_v1.md`, "repeated entries dropped" | Rule, during parsing, pending author review |
+| One Karnataka district heading has no "DISTRICT" | "CHIKKABALLAPURA", page 52 | An all-capitals line opening a table counts as a heading | parser | Rule, during parsing, pending author review |
+| Karnataka district names are spelled differently in the itemised pages and the summary | Belagam / Belgaum, Bijapur / Vijayapura, Gulbarga / Kalaburgi, Yadgiri / Yadagiri | A spelling map, used only to compare counts | `KA_SUMMARY_NAME` in the parser | Rule, during parsing, pending author review |
+| Some monuments on an official list, and on Wikipedia's list page, have no Wikidata item with their code | S-MP-455 "Bawdi, Inside Hospital", Datia; S-MP-490 "Sefti Wall, Orchha"; two Tamil Nadu ASI entries | Matched as none, the search trail in the sheet | `results/coverage_audit/match_sheet_v1.csv`, `searched` | Author (matching, 24 Nov 2026) |
+| Wikidata's ASI codes (P1371) follow two numbering schemes, so one code can name different monuments | cov263 (Haryana), cov283 (Odisha: N-OR-26 is Jagdiswaraswami temple, Q97147592) | Matched as none, the clash noted | same sheet, `notes` | Author (matching) |
+| An item carrying a monument's code can be the village or locality, not the monument | cov085 Chikkajala (Q5097447); cov213 Madan Mahal (Q17058399, the Jabalpur locality) | Matched as none: no item for the site itself | same sheet, `notes` | Author (matching) |
+| One item stands for a fort but not for the other monuments listed inside it | Srirangapatna Fort (Q97096752): the moat kept, the palace of Mir Sadiq and Tuppada-Kola none | Matched one, none for the others | same sheet | Author (matching, after the automatic check flagged it) |
+| Karnataka's itemised list has 47 fewer entries than its own summary (797 against 844) | Yadgiri: 55 listed, 101 in the summary; Kolar: serials 2, 3, 4 and 14 not printed | Not changed: the listed entries are the sampling frame, and the shortfall is reported | `lists_v1.md` | Pending author review |
+| UNESCO's India page lists an ongoing nomination beside the inscribed elements | Henna (2026, ongoing) | Only the 16 inscribed elements are taken, as the page states | `lists_v1.md`, "elements inscribed" | Rule, during parsing, pending author review |
+| One inscribed element is shared by several countries | Nawrouz (2024, with India among the submitting states) | Kept: it is on India's list | `unesco_ich_india.csv` | Rule, during parsing, pending author review |
+| A Karnataka entry has a serial number but no name | Bagalkot 18 (Nagar, page 71) | Kept with an empty name; left out of the sample unless the author names it | `lists_v1.md`, "entries with a serial but no name" | Pending author review |
+

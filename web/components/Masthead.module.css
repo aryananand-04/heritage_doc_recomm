@@ -1,0 +1,189 @@
+.masthead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.skip {
+  position: absolute;
+  left: -999px;
+}
+
+.skip:focus {
+  left: var(--gutter);
+  top: 0.4rem;
+  background: var(--paper);
+  padding: 0.3rem 0.6rem;
+  z-index: 30;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem 1.4rem;
+  flex-wrap: wrap;
+  padding: 0.55rem var(--gutter);
+  min-height: var(--head);
+}
+
+.mark {
+  font-weight: 700;
+  font-size: 1.02rem;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.nav {
+  display: flex;
+  gap: 0.1rem 1rem;
+  flex-wrap: wrap;
+}
+
+.link {
+  position: relative;
+  text-decoration: none;
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+  font-weight: 500;
+  padding: 0.25rem 0.05rem;
+  transition: color 150ms;
+}
+
+/* A faint line grows under a section on hover; the solid one slides to the current section. */
+.link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  background: var(--rule-strong);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.link:hover::after {
+  transform: scaleX(1);
+}
+
+.underline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.link:hover {
+  color: var(--ink);
+}
+
+.link[aria-current="page"] {
+  color: var(--ink);
+}
+
+.link[aria-current="page"]::after {
+  display: none;
+}
+
+.search {
+  flex: 1 1 12rem;
+  max-width: 22rem;
+}
+
+.search input {
+  width: 100%;
+  border: 1px solid var(--rule-strong);
+  background: var(--card);
+  border-radius: 3px;
+  padding: 0.3rem 0.6rem;
+  font-size: var(--step--1);
+}
+
+.tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--step--1);
+}
+
+.status {
+  text-decoration: none;
+  color: var(--ink-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.dotOk,
+.dotPending {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+
+.dotOk {
+  background: var(--verdigris);
+}
+
+.dotPending {
+  background: #c8901b;
+  margin-left: 0.4rem;
+}
+
+.tool {
+  background: none;
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+  padding: 0.12rem 0.5rem;
+  cursor: pointer;
+  font-size: var(--step--1);
+}
+
+.tool[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+@media (max-width: 40rem) {
+  .masthead {
+    position: static;
+  }
+
+  .status,
+  .search {
+    display: none;
+  }
+
+  .tools {
+    margin-left: 0;
+  }
+}
+
+.theme {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 1.75rem;
+  padding: 0;
+}
+
+.tool {
+  transition:
+    background 150ms,
+    color 150ms,
+    border-color 150ms;
+}
+
+.tool:hover {
+  border-color: var(--ink);
+}

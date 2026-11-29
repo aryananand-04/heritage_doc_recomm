@@ -1,7 +1,7 @@
 [project]
 name = "heritage-doc-recomm-sys"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
     # Data processing
@@ -22,7 +22,6 @@ dependencies = [
     # Visualisation
     "matplotlib>=3.7",
     "seaborn>=0.12",
-    "plotly>=5.18",
     # Similarity search
     "faiss-cpu>=1.7",
     # Metaheuristic optimisation
@@ -30,11 +29,9 @@ dependencies = [
     # Configuration
     "pyyaml>=6.0",
     # Web UI
-    "streamlit>=1.29",
     # API
     "fastapi>=0.104",
     "uvicorn>=0.24",
-    "slowapi>=0.1",
     "httpx>=0.25",             # required by FastAPI TestClient
     # Utilities
     "tqdm>=4.66",
@@ -47,6 +44,14 @@ dependencies = [
     #   gradio           — not used in the current codebase
     #   imbalanced-learn — used only in the balancing step (superseded)
     "pydantic>=2.6",
+    "pyserini>=2.4.0",
+    "ir-measures>=0.4.3",
+    "statsmodels>=0.15",
+    "pdfplumber>=0.11",
+    "rapidfuzz>=3.14",
+    "indic-transliteration>=2.3",
+    "h3==4.5.0",
+    "lightgbm>=4.6",
 ]
 
 [dependency-groups]
@@ -54,10 +59,11 @@ dev = [
     "ruff>=0.4",
     "pytest>=8",
     "pre-commit>=3.7",
+    "hypothesis>=6.100",
 ]
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 120
 
 [tool.ruff.lint]
@@ -67,9 +73,6 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# api/main.py uses sys.path manipulation before imports (intentional);
-# import ordering and E402 are suppressed until a dedicated refactor/ branch.
-"api/main.py" = ["E402", "I001", "F841"]
 # Pre-existing test files: suppress until they are individually refactored.
 "tests/test_recommender.py"               = ["E402", "I001", "F541"]
 "tests/system_check.py"                   = ["E402", "I001", "F401", "F541", "F841"]
