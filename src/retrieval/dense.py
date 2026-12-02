@@ -1,8 +1,9 @@
 """Dense baselines over the shared passages: two MiniLMs, multilingual-e5-large and BGE-M3 (decisions 0008, 0024).
 
-Encoding runs on a GPU notebook (`notebooks/dense_baselines.ipynb`, Kaggle 2 x T4); the laptop only reads the
-result files. Every model is loaded at a pinned revision, in fp16, at the input length it was trained on, with
-the prefixes its model card asks for. Vectors are normalised and searched exactly (FAISS flat inner product)
+Encoding runs on a GPU notebook (`notebooks/dense_baselines.ipynb`, Kaggle 2 x T4 or Colab); the two small MiniLMs
+may also run on the author's laptop (Apple GPU), since Kaggle's GPU queue can last days; `--device auto` picks
+CUDA, then the Apple GPU, then the CPU, and the report records which. Every model is loaded at a pinned revision,
+in fp16, at the input length it was trained on, with the prefixes its model card asks for. Vectors are normalised and searched exactly (FAISS flat inner product)
 over all passages in all languages, because cross-lingual matching is what RQ3 asks of these models. A document
 scores as its best passage (MaxP), as in the BM25 runs.
 
@@ -11,7 +12,7 @@ passages, which are then scored 0.4 x dense + 0.2 x sparse + 0.4 x multi-vector,
 The sparse and multi-vector outputs are computed for those candidates only, at query time; multi-vector output
 for every passage would not fit on the notebook's disk. `--bge-dense-row` also writes the dense-only ranking.
 
-Usage (inside the notebook):
+Usage (inside the notebook, or on the laptop with uv run and an --emb folder outside the repository):
     python -m src.retrieval.dense encode --model e5_large --passages <passages_v1.jsonl.gz> --emb <dir>
     python -m src.retrieval.dense search --model e5_large --passages <passages_v1.jsonl.gz> --emb <dir> \
         --queries data/queries/dev_v1.tsv
@@ -30,7 +31,10 @@ import csv
 import gzip
 import hashlib
 import json
+import os
+import platform
 import subprocess
+import sys
 import time
 from collections import Counter
 from dataclasses import asdict, dataclass
@@ -45,6 +49,11 @@ from src.retrieval.bm25 import PASSAGE_DEPTH, RUNS, max_passage
 PASSAGES = ROOT / "data/passages/passages_v1.jsonl.gz"
 MANIFEST = ROOT / "data/passages/manifest_v1.json"
 RESULTS = ROOT / "results/retrieval"
+# On macOS, FAISS and PyTorch each bring their own OpenMP library, and the search step crashes (segmentation
+# fault) once both are loaded with several threads. One thread avoids it; flat search over 282K vectors is still
+# quick, and the scores are the same.
+if sys.platform == "darwin":
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
 CHUNK = 10_000  # passages per saved file; a stopped session resumes at the first missing chunk
 RESCORE_BATCH = 500  # BGE-M3 candidates encoded at a time, to keep multi-vector output small in memory
 BGE_WEIGHTS = {"dense": 0.4, "sparse": 0.2, "colbert": 0.4}  # BGE-M3 model card
@@ -128,13 +137,42 @@ def git_commit() -> str:
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
+def pick_device(device: str) -> str:
+    """`auto`: the first CUDA GPU, else the Apple GPU (MPS), else the CPU."""
+    import torch
+
+    if device != "auto":
+        return device
+    if torch.cuda.is_available():
+        return "cuda:0"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def device_name(device: str) -> str:
+    import torch
+
+    if device.startswith("cuda"):
+        return torch.cuda.get_device_name(0)
+    if device == "mps":
+        chip = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout
+        return f"{chip.strip() or platform.machine()} GPU (MPS)"
+    return f"cpu ({platform.machine()})"
+
+
 def load(name: str, device: str):
     """Download the pinned revision, then load it from disk; BGEM3FlagModel takes no revision argument."""
-    from huggingface_hub import snapshot_download
+    from huggingface_hub import list_repo_files, snapshot_download
     from transformers import AutoTokenizer
 
     spec = MODELS[name]
-    path = snapshot_download(spec.repo, revision=spec.revision)
+    # Only the files the libraries load: model pages also carry ONNX and OpenVINO exports, benchmark files, images
+    # and, next to safetensors, the same weights again as a .bin, which would multiply the download for nothing.
+    skip = ["onnx/*", "openvino/*", "imgs/*", ".eval_results/*", "*.onnx", "*.jpg", "*.png"]
+    if any(f.endswith(".safetensors") for f in list_repo_files(spec.repo, revision=spec.revision)):
+        skip.append("*.bin")
+    path = snapshot_download(spec.repo, revision=spec.revision, ignore_patterns=skip)
     tokenizer = AutoTokenizer.from_pretrained(path)
     if spec.library == "FlagEmbedding":
         from FlagEmbedding import BGEM3FlagModel
@@ -179,8 +217,6 @@ def versions() -> dict:
 
 
 def encode(name: str, passages: Path, emb: Path, device: str) -> None:
-    import torch
-
     spec = MODELS[name]
     passages_sha = check_passages(passages)
     ids, langs, texts = read_passages(passages)
@@ -227,7 +263,7 @@ def encode(name: str, passages: Path, emb: Path, device: str) -> None:
         "dim": metas[0]["dim"],
         "built": datetime.now(UTC).date().isoformat(),
         "commit": git_commit(),
-        "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
+        "device": device_name(device),
         "versions": versions(),
         "passages_sha256": passages_sha,
         "passages": len(ids),
@@ -338,9 +374,10 @@ def main() -> None:
     parser.add_argument("--passages", type=Path, default=PASSAGES)
     parser.add_argument("--emb", type=Path, required=True, help="folder holding one subfolder of vectors per model")
     parser.add_argument("--queries", type=Path)
-    parser.add_argument("--device", default="cuda:0")
+    parser.add_argument("--device", default="auto", help="auto: CUDA, else Apple GPU (MPS), else CPU")
     parser.add_argument("--bge-dense-row", action="store_true", help="also write BGE-M3's dense-only ranking")
     args = parser.parse_args()
+    args.device = pick_device(args.device)
     if args.command == "encode":
         encode(args.model, args.passages, args.emb, args.device)
     else:

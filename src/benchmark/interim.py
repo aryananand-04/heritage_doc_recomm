@@ -2,7 +2,7 @@
 
 Gathers what the checkpoint asks for from the files that produce it, and writes nothing by hand: the snapshot and
 its checksum, the data card, the graph statistics, the benchmark queries and split, the judge's pilot agreement,
-the baselines on the 40 dev queries, and the coverage audit's progress. A part whose file does not exist yet is
+the baselines on the dev queries, and the coverage audit's progress. A part whose file does not exist yet is
 listed as not available, with the file it waits for; no number is filled in. The test split stays sealed.
 
 Usage:
@@ -23,10 +23,25 @@ SOURCES = {
     "graph": ROOT / "results/graph/core_v1.json",
     "queries": ROOT / "results/queries/split_v1.json",
     "pool": ROOT / "results/judging/dev_pool_v1.json",
-    "judge_pilot": ROOT / "results/judging/dev_pilot_agreement_v1.json",
+    # The author's blind second pass decided the judge (decision 0022, addendum of 2 Dec 2026); the first pass is
+    # shown beside it.
+    "judge_pilot": ROOT / "results/judging/dev_pilot_agreement_v2.json",
+    "judge_pilot_first": ROOT / "results/judging/dev_pilot_agreement_v1.json",
     "baselines": ROOT / "results/benchmark/dev_v1/summary.json",
+    "baselines_translated": ROOT / "results/benchmark/dev_translate_v1/summary.json",
     "coverage_audit": ROOT / "results/coverage_audit/coverage_v1.json",
+    "coverage_recheck": ROOT / "results/coverage_audit/recheck_v1.json",
+    "translation_adequacy": ROOT / "results/queries/translation_adequacy_v1.json",
 }
+# The coverage measures shown here, out of those in coverage_v1.json: whether an item exists, and whether it says
+# anything a reader in English, Hindi or Kannada could use. The rest stay in results/coverage_audit/coverage_v1.md.
+COVERAGE_SHOWN = [
+    "item on Wikidata",
+    "English description",
+    "Hindi label",
+    "Kannada label",
+    "English Wikipedia article",
+]
 OUT = ROOT / "results/interim/checkpoint_v1"
 LABEL = "INTERIM (30 Nov 2026 checkpoint): dev split only, corpus not frozen; every number here will change."
 
@@ -101,7 +116,8 @@ def markdown(r: dict) -> str:
     q = r["queries"]
     if q:
         out += [
-            f"{q['queries']} queries, split {q['by_split']}; linkable entity in "
+            f"{q['queries']} queries ({q['by_split'].get('dev', 0)} dev, {q['by_split'].get('test', 0)} test); "
+            f"linkable entity in "
             f"{q['linkable_share_overall']:.0%} of queries; test file SHA-256 `{q['test_sha256']}` (sealed).",
             "",
             "| Sparse-tier quota (decision 0031) | Needed | Have |",
@@ -125,14 +141,25 @@ def markdown(r: dict) -> str:
             *[f"| {k} | {v['n']} | {v.get('weighted_kappa_linear', '')} |" for k, v in j["by_query_language"].items()],
             "",
         ]
+        if j.get("sheet"):
+            out += [f"Author's labels: `data/judging/{j['sheet']}`.", ""]
+        retest = j.get("author_first_pass_against_this_pass")
+        first = r.get("judge_pilot_first")
+        if retest and first:
+            out += [
+                f"The author's first pass on the same pairs agreed with the judge at weighted kappa "
+                f"{first['overall']['weighted_kappa_linear']} and with the second pass at "
+                f"{retest['weighted_kappa_linear']}; it is kept and disclosed (decision 0022, addendum of 2 Dec).",
+                "",
+            ]
     else:
         out += waiting(r, "judge_pilot")
     if r["pool"]:
         p = r["pool"]
         out += [f"Dev pool: {p['pairs']} pairs from {len(p['runs'])} runs at depth {p['depth']}.", ""]
 
-    out += ["## Baselines on the 40 dev queries", ""]
     b = r["baselines"]
+    out += ["## Baselines on the dev queries", ""]
     if b:
         primary = b["settings"]["primary"]
         out += [
@@ -148,15 +175,76 @@ def markdown(r: dict) -> str:
                 f"| {name} | {v['mean']:.3f} [{v['ci95'][0]:.3f}, {v['ci95'][1]:.3f}] | {sys['unjudged_in_top10']} |"
             )
         out.append("")
+        t = r.get("baselines_translated")
+        if t:
+            # Translated runs exist only for the Hindi and Kannada dev queries, so they are scored on those alone,
+            # beside the same systems on the original queries.
+            out += [
+                f"Translate-then-search (decision 0019), scored on the {t['queries_scored']} Hindi and Kannada dev "
+                f"queries with a relevant document; `results/benchmark/dev_translate_v1/summary.md` has every measure.",
+                "",
+                f"| System | {primary} |",
+                "| --- | --- |",
+            ]
+            for name, sys in t["systems"].items():
+                v = sys["measures"][primary]
+                out.append(f"| {name} | {v['mean']:.3f} [{v['ci95'][0]:.3f}, {v['ci95'][1]:.3f}] |")
+            out.append("")
     else:
         out += waiting(r, "baselines")
 
     out += ["## Coverage audit (decisions 0031, 0032)", ""]
     c = r["coverage_audit"]
     if c:
-        out += [f"Author's matching: {c['progress']}. Rates are in `results/coverage_audit/coverage_v1.md`.", ""]
+        prog = c["progress"]
+        out += [
+            f"A sample of official monument lists matched to Wikidata by hand ({sum(prog.values())} entries: "
+            f"{prog.get('matched', 0)} matched, {prog.get('none', 0)} with no item). Shares with Wilson 95% intervals; "
+            "every measure is in `results/coverage_audit/coverage_v1.md`.",
+            "",
+            "| Measure | " + " | ".join(c["strata"]) + " |",
+            "| --- | " + " | ".join("---" for _ in c["strata"]) + " |",
+        ]
+        for m in COVERAGE_SHOWN:
+            cells = []
+            for st in c["strata"].values():
+                x = st["measures"].get(m)
+                cells.append(
+                    f"{x['share']:.0%} [{x['ci95'][0]:.0%}, {x['ci95'][1]:.0%}]"
+                    if x and x["share"] is not None
+                    else "n/a"
+                )
+            out.append(f"| {m} | " + " | ".join(cells) + " |")
+        out.append("")
+        rc = r.get("coverage_recheck")
+        if rc:
+            lo, hi = rc["ci95"]
+            out += [
+                f"Blind second pass: the same answer in {rc['agree']} of {rc['compared']} entries ({rc['share']:.0%}, "
+                f"Wilson 95% [{lo:.0%}, {hi:.0%}]); the disagreements were settled by the author with a reason each "
+                "(`results/coverage_audit/settle_sheet_v1.csv`).",
+                "",
+            ]
     else:
         out += waiting(r, "coverage_audit")
+
+    out += ["## Query translation (translate-then-search, decision 0019)", ""]
+    t = r.get("translation_adequacy")
+    if t:
+        out += [
+            "IndicTrans2 1B translations of the Hindi and Kannada queries, marked adequate or not by the author.",
+            "",
+            "| Language | Adequate | Share, Wilson 95% |",
+            "| --- | --- | --- |",
+            *[
+                f"| {lang} | {x['adequate']} of {x['of']} | {x['share']:.0%} [{x['ci95'][0]:.0%}, {x['ci95'][1]:.0%}] |"
+                for lang, x in t["by_language"].items()
+                if x["of"]
+            ],
+            "",
+        ]
+    else:
+        out += waiting(r, "translation_adequacy")
     return "\n".join(out) + "\n"
 
 

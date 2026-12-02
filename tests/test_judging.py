@@ -119,3 +119,87 @@ def test_agreement_and_qrels_from_the_judgements(workspace, monkeypatch):
     judging.qrels("dev")
     lines = (workspace / "data/qrels/dev_v1.qrels").read_text().splitlines()
     assert len(lines) == len(pool_rows) - 1 and lines[0].split()[1] == "0"
+
+
+def write_labels(path, labels):
+    rows = list(csv.DictReader(open(path, encoding="utf-8")))
+    for r in rows:
+        r["label"] = str(labels(r))
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    return rows
+
+
+def test_relabel_reorders_the_same_pairs_and_reports_both_passes(workspace, monkeypatch):
+    monkeypatch.setattr(judging, "PILOT", {"en": 6, "hi": 4, "kn": 4})
+    judging.pool("dev", 10, [])
+    judging.pilot("dev")
+    first = write_labels(workspace / "data/judging/dev_pilot_sheet_v1.csv", lambda r: 1)
+    judging.relabel("dev")
+    v2 = workspace / "data/judging/dev_pilot_sheet_v2.csv"
+    second = list(csv.DictReader(open(v2, encoding="utf-8")))
+    assert sorted(r["pair_id"] for r in second) == sorted(r["pair_id"] for r in first)
+    assert [r["pair_id"] for r in second] != [r["pair_id"] for r in first]  # a new order
+    assert all(r["label"] == "" for r in second) and list(second[0]) == judging.SHEET_FIELDS
+    write_labels(v2, lambda r: 1)
+    with pytest.raises(SystemExit):
+        judging.relabel("dev")  # a labelled second pass is never rewritten
+    with open(workspace / "results/judging/dev_judgements_v1.jsonl", "w", encoding="utf-8") as f:
+        for r in second:
+            f.write(json.dumps({"pair_id": r["pair_id"], "label": 1, "model": "m"}) + "\n")
+    judging.agreement("dev", "v2")
+    report = json.loads((workspace / "results/judging/dev_pilot_agreement_v2.json").read_text())
+    assert report["overall"]["raw_agreement"] == 1.0
+    assert report["author_first_pass_against_this_pass"]["raw_agreement"] == 1.0
+
+
+def test_agreement_refuses_a_sheet_whose_rows_moved(workspace, monkeypatch):
+    monkeypatch.setattr(judging, "PILOT", {"en": 4, "hi": 2, "kn": 2})
+    judging.pool("dev", 10, [])
+    judging.pilot("dev")
+    path = workspace / "data/judging/dev_pilot_sheet_v1.csv"
+    rows = write_labels(path, lambda r: 0)
+    # A sort that missed some columns: the row keeps its id but shows another pair's title.
+    rows[0]["title"] = next(r["title"] for r in rows if r["title"] != rows[0]["title"])
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    with pytest.raises(SystemExit, match="no longer match"):
+        judging.agreement("dev")
+
+
+def test_pool_adds_trec_eval_top_documents_to_the_rank_top(tmp_path):
+    run = tmp_path / "r_dev_v1.trec"
+    # The rank column disagrees with trec_eval's order (score, then document id, both highest first).
+    run.write_text("q1 Q0 d1 1 0.5 r\nq1 Q0 d2 2 0.9 r\nq1 Q0 d3 3 0.5 r\nq1 Q0 d4 4 0.5 r\nq1 Q0 d5 5 0.1 r\n")
+    assert judging.read_run(run, 2) == {"q1": ["d1", "d2", "d4"]}
+    assert judging.read_run(run, 10) == {"q1": ["d1", "d2", "d3", "d4", "d5"]}
+
+
+def test_deep_pool_holds_only_unscored_queries_below_the_pool(workspace):
+    judging.pool("dev", 10, [])
+    summary = workspace / "results/benchmark/dev_v1/summary.json"
+    summary.parent.mkdir(parents=True)
+    summary.write_text(json.dumps({"queries_without_relevant_judgement": ["q2"]}))
+    judging.deep("dev", 15)
+    rows = read_jsonl(workspace / "data/judging/dev_deep_v1.jsonl")
+    pooled = {r["pair_id"] for r in read_jsonl(workspace / "data/judging/dev_pool_v1.jsonl")}
+    # bm25 ranks d11-d15 and e5 ranks d16-d20 below their top 10; d11-d15 are already pooled from e5.
+    assert {r["qid"] for r in rows} == {"q2"} and not {r["pair_id"] for r in rows} & pooled
+    assert sorted(r["doc_id"] for r in rows) == [f"d{i}" for i in range(16, 21)]
+    with open(workspace / "results/judging/dev_judgements_v1.jsonl", "w", encoding="utf-8") as f:
+        for r in read_jsonl(workspace / "data/judging/dev_pool_v1.jsonl"):
+            f.write(json.dumps({"pair_id": r["pair_id"], "label": 0, "rationale": ""}) + "\n")
+    with open(workspace / "results/judging/dev_deep_judgements_v1.jsonl", "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(
+                json.dumps({"pair_id": r["pair_id"], "label": 2 if r["doc_id"] == "d18" else 0, "rationale": "x"})
+                + "\n"
+            )
+    judging.deep_report("dev")
+    report = json.loads((workspace / "results/judging/dev_deep_v1.json").read_text())
+    assert report["queries"]["q2"]["reading"] == "retrieval miss"
+    assert [x["doc_id"] for x in report["queries"]["q2"]["relevant_below"]] == ["d18"]

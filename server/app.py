@@ -14,6 +14,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from server import graph_rank as graph_rank_module
 from server import graph_views, keyword
@@ -31,6 +32,8 @@ def create_app(paths: Paths = Paths(), use_keyword: bool = True) -> FastAPI:
     app.add_middleware(
         CORSMiddleware, allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"], allow_methods=["GET"]
     )
+    # Compressed answers: the places list behind every page is about 0.9 MB of JSON, which compresses several-fold.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.state.parts = parts
 
     def need(name: str):
@@ -109,7 +112,10 @@ def create_app(paths: Paths = Paths(), use_keyword: bool = True) -> FastAPI:
                 "parts": "query linker (0026) and personalised PageRank (0027)",
                 "evaluated": False,
             }
-        out["planned"] = {k: {"status": "not built yet", "see": v} for k, v in parts["planned"].items()}
+        out["planned"] = {
+            k: {"status": "waiting for runs" if state == "waiting" else "not built yet", "see": see}
+            for k, (state, see) in parts["planned"].items()
+        }
         return out
 
     @app.get("/api/corpus/stats")
@@ -145,6 +151,22 @@ def create_app(paths: Paths = Paths(), use_keyword: bool = True) -> FastAPI:
                 row.update({k: data[k] for k in ("built", "commit") if k in data and isinstance(data[k], str)})
             rows.append(row)
         return rows
+
+    @app.get("/api/results")
+    def results() -> dict:
+        """The interim results, exactly as `src/benchmark/interim.py` wrote them from the result files (labelled
+        interim; parts not built yet say what they wait for). The site and the written report read the same file."""
+        path = paths.results / "interim/checkpoint_v1.json"
+        if not path.exists():
+            raise HTTPException(
+                503,
+                detail={
+                    "part": "results",
+                    "reason": "the interim report has not been generated",
+                    "fix": "uv run python -m src.benchmark.interim",
+                },
+            )
+        return json.loads(path.read_text(encoding="utf-8"))
 
     # ---------- documents ----------
 
@@ -348,7 +370,9 @@ def create_app(paths: Paths = Paths(), use_keyword: bool = True) -> FastAPI:
         if system not in ("bm25", "bm25_rm3"):
             planned = parts["planned"].get(system.split("_")[0])
             if planned:
-                raise HTTPException(503, detail={"part": system, "reason": "not built yet", "fix": planned})
+                state, see = planned
+                reason = "waiting for runs" if state == "waiting" else "not built yet"
+                raise HTTPException(503, detail={"part": system, "reason": reason, "fix": see})
             raise HTTPException(400, detail="system must be bm25 or bm25_rm3")
         kw: Keyword = need("keyword")
         text = clean_query(q)

@@ -190,9 +190,15 @@ kbd,
   font-weight: 500;
 }
 
+/* Figures keep the surrounding font, with digits of even width so columns and counters line up. A monospace face
+   gives the comma a full character's width, which reads as "14 , 485" inside a sentence; it stays for table cells,
+   where dates, commits and sizes are read as evidence. */
 .num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+td.num {
   font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
 }
 
 .visually-hidden {
@@ -299,6 +305,29 @@ select {
   :root:not([data-theme="light"]) .sky-glow {
     opacity: 1;
   }
+}
+
+/* The home page's lantern: the same drift as the field, so its points sit on the faint ones, but drawn at full
+   strength where the pointer lights them. Specific enough to win over the themes' field opacities. */
+:root .sky > .sky-field.sky-lens {
+  opacity: 1;
+}
+
+.sky-name {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--step--1);
+  white-space: nowrap;
+  transition: opacity 0.15s ease;
 }
 
 @keyframes sky-drift {
