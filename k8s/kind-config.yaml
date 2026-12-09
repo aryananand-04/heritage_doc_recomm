@@ -1,0 +1,10 @@
+# A one-node kind cluster for the pod-kill test (scripts/pod_kill.py). The service's NodePort is mapped to the host,
+# so requests from outside the cluster are spread over the pods by kube-proxy, as a load balancer would.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 30080
+        protocol: TCP

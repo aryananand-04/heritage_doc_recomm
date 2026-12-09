@@ -1,0 +1,62 @@
+# The runtime image (Dockerfile, target runtime) as two replicas. Without the private data mounted, search answers
+# 503 and every other route works; the pod-kill test needs only /api/health.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heritagerec
+  labels:
+    app: heritagerec
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: heritagerec
+  template:
+    metadata:
+      labels:
+        app: heritagerec
+    spec:
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: server
+          image: heritagerec:runtime
+          imagePullPolicy: IfNotPresent # loaded into the cluster with `kind load docker-image`
+          ports:
+            - containerPort: 8080
+          # A deleted pod keeps answering for 5 s while the Service stops sending it requests; without this a few
+          # requests reach it after it has stopped (3 of 193 in the first CI run).
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              memory: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heritagerec
+spec:
+  type: NodePort
+  selector:
+    app: heritagerec
+  ports:
+    - port: 80
+      targetPort: 8080
+      nodePort: 30080
