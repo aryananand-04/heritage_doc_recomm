@@ -1,0 +1,53 @@
+name: Kind pod-kill
+
+# Optional resilience check: the runtime image as two replicas on a kind cluster; one pod is killed five times and
+# the recovery time is measured by scripts/pod_kill.py. Runs when its files change, and by hand.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "k8s/**"
+      - "scripts/pod_kill.py"
+      - "Dockerfile"
+      - ".github/workflows/kind.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pod-kill:
+    name: Kind pod-kill (2 replicas, 5 kills)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the runtime image
+        run: docker build --target runtime --build-arg GIT_SHA=${{ github.sha }} -t heritagerec:runtime .
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: heritagerec
+          config: k8s/kind-config.yaml
+      - name: Load the image and deploy
+        run: |
+          kind load docker-image heritagerec:runtime --name heritagerec
+          kubectl apply -f k8s/deployment.yaml
+          kubectl rollout status deployment/heritagerec --timeout=300s
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:30080/api/health > /dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:30080/api/health > /dev/null
+      - name: Kill a pod five times
+        run: |
+          python3 scripts/pod_kill.py --kills 5
+          cat results/deploy/kind_v1.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Show the cluster when something fails
+        if: failure()
+        run: |
+          kubectl get pods -o wide
+          kubectl describe deployment heritagerec
+          kubectl logs -l app=heritagerec --tail=50
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kind-report
+          path: results/deploy/kind_v1.*
