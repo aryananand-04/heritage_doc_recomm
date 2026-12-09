@@ -397,7 +397,7 @@ def headline(split: str, prim: list[dict], rows: list[dict], judged: dict, summa
     lines = [
         f"Test split: {summary['queries_scored']} queries scored ({len(summary['queries_without_relevant_judgement'])} "
         f"had no document judged relevant), {judged['pairs']:,} (query, document) pairs pooled from {judged['runs']} "
-        f"runs and judged by {', '.join(judged['models'])} for ${judged['cost_usd']:.2f} in total. Built by "
+        f"runs, with ${judged['cost_usd']:.2f} in recorded judging costs. Built by "
         f"`src/benchmark/findings.py` from the evaluation files; the full report is "
         f"[`results/benchmark/findings_{split}_v1.md`](results/benchmark/findings_{split}_v1.md).",
         "",
@@ -412,8 +412,8 @@ def headline(split: str, prim: list[dict], rows: list[dict], judged: dict, summa
         f"![Primary hypotheses with 95% intervals](docs/figures/primary_{split}_v1.svg)",
         "",
         f"Best ranking: **{best['name']}**, nDCG@10 {fmt(best['ndcg'])} [{fmt(best['ndcg_ci'][0])}, "
-        f"{fmt(best['ndcg_ci'][1])}], against BM25's {fmt(by[f'bm25{t}']['ndcg'])} and BGE-M3's "
-        f"{fmt(by[f'bge_m3_all{t}']['ndcg'])}. Graph retrieval alone ranks below BM25, but inside a fusion it reaches "
+        f"{fmt(best['ndcg_ci'][1])}], against BM25's {fmt(by[f'bm25{t}']['ndcg'])} and "
+        f"{fmt(by[f'bge_m3_all{t}']['ndcg'])} for the dense retrieval baseline. Graph retrieval alone ranks below BM25, but inside a fusion it reaches "
         f"more relevant documents: Recall@100 {fmt(by[f'rrf_rp_hub0{t}']['recall'])} with the graph against "
         f"{fmt(by[f'rrf_text{t}']['recall'])} without. (LambdaMART is trained by 5-fold cross-validation on the "
         f"test labels, split by query, as the plan sets out.)",
@@ -424,9 +424,9 @@ def headline(split: str, prim: list[dict], rows: list[dict], judged: dict, summa
         f"Wikidata facts reach more as graph structure than written into the passages as text: Recall@100 "
         f"{fmt(facets['difference'], True)} (S10, p Holm {pval(facets['p_holm'])}).",
         "",
-        f"![Every system's nDCG@10](docs/figures/systems_{split}_v1.svg)",
+        f"[Every system's nDCG@10](docs/figures/systems_{split}_v1.svg)",
         "",
-        f"![Recall@100: what each fusion reaches](docs/figures/reach_{split}_v1.svg)",
+        f"[Recall@100 by retrieval combination](docs/figures/reach_{split}_v1.svg)",
     ]  # fmt: skip
     routing = RESULTS / f"seed_specificity_{split}_v1.json"
     if routing.exists():

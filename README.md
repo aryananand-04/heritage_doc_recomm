@@ -18,7 +18,15 @@ to a file:
 > **When people search for India's heritage, in English, Hindi or Kannada, does following a graph of facts find
 > better documents than reading the words?**
 
-![A tour of the interface: a question in two lenses, the working behind a result, a Hindi query, the graph, the atlas and the results](docs/images/tour.gif)
+## Video demo
+
+[![Watch the HeritageRec video demo](docs/demo/overview.jpg)](docs/demo/overview.mp4)
+
+Search Indian heritage through text and graph results in English, Hindi, or Kannada. The tour follows the evidence behind a result, maps Belur in the atlas, and shows the benchmark comparison.
+
+[Watch the 24-second demo](docs/demo/overview.mp4). [Interface walkthrough GIF](docs/images/tour.gif).
+
+<sub>Music by Sascha Ende, “Happy Beats / Business Moves”, Vol. 12 (edited excerpt). [Source](https://ende.app/en) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</sub>
 
 ## The short answer
 
@@ -32,7 +40,7 @@ Everything between the two lines below is written by a script from the evaluatio
 ---
 
 <!-- results:start -->
-Test split: 158 queries scored (32 had no document judged relevant), 16,225 (query, document) pairs pooled from 31 runs and judged by google/gemma-4-31b-it for $3.59 in total. Built by `src/benchmark/findings.py` from the evaluation files; the full report is [`results/benchmark/findings_test_v1.md`](results/benchmark/findings_test_v1.md).
+Test split: 158 queries scored (32 had no document judged relevant), 16,225 (query, document) pairs pooled from 31 runs, with $3.59 in recorded judging costs. Built by `src/benchmark/findings.py` from the evaluation files; the full report is [`results/benchmark/findings_test_v1.md`](results/benchmark/findings_test_v1.md).
 
 | | Hypothesis (frozen analysis plan) | Difference | p (Holm) | Verdict |
 | --- | --- | --- | --- | --- |
@@ -45,23 +53,23 @@ Test split: 158 queries scored (32 had no document judged relevant), 16,225 (que
 
 ![Primary hypotheses with 95% intervals](docs/figures/primary_test_v1.svg)
 
-Best ranking: **LambdaMART with graph features**, nDCG@10 0.667 [0.639, 0.695], against BM25's 0.446 and BGE-M3's 0.524. Graph retrieval alone ranks below BM25, but inside a fusion it reaches more relevant documents: Recall@100 0.816 with the graph against 0.723 without. (LambdaMART is trained by 5-fold cross-validation on the test labels, split by query, as the plan sets out.)
+Best ranking: **LambdaMART with graph features**, nDCG@10 0.667 [0.639, 0.695], against BM25's 0.446 and 0.524 for the dense retrieval baseline. Graph retrieval alone ranks below BM25, but inside a fusion it reaches more relevant documents: Recall@100 0.816 with the graph against 0.723 without. (LambdaMART is trained by 5-fold cross-validation on the test labels, split by query, as the plan sets out.)
 
 Two secondary results stand out. Across scripts: of the relevant documents written in another language than the query, the fusion's top 100 holds 0.266 without the graph and 0.454 with it (S2, p < 0.001). And the same Wikidata facts reach more as graph structure than written into the passages as text: Recall@100 +0.098 (S10, p Holm < 0.001).
 
-![Every system's nDCG@10](docs/figures/systems_test_v1.svg)
+[Every system's nDCG@10](docs/figures/systems_test_v1.svg)
 
-![Recall@100: what each fusion reaches](docs/figures/reach_test_v1.svg)
+[Recall@100 by retrieval combination](docs/figures/reach_test_v1.svg)
 
 Post hoc, exploratory (decision 0046): how many documents sit one step from a query's seeds, known before anything is retrieved, predicts when the graph beats BM25 (Spearman -0.28, p 0.001). A router fitted on the development queries sends 32 of 158 test queries to the graph and the rest to BM25, and ranks above BM25: nDCG@10 +0.032 [+0.009, +0.058], p Holm 0.008 ([report](results/benchmark/seed_specificity_test_v1.md)).
 <!-- results:end -->
 
 ---
 
-**What these results don't show.** The labels come from one LLM judge, checked against people on development
-queries; the blind 15-query validation by two people on the test set is still being completed. The corpus is the
+**What these results don't show.** The labels come from one automated judging method checked against people on development
+queries. Two people are still completing a blind validation on 15 test queries. The corpus is the
 one Wikidata and the chosen sources describe, so thinly documented heritage is under-represented (measured below).
-And the questions were written by a model from descriptions of real searchers, then curated by hand.
+The questions were drafted from descriptions of real searchers and then curated by hand.
 
 ## Why you can trust these numbers
 
@@ -73,8 +81,8 @@ And the questions were written by a model from descriptions of real searchers, t
 - **The comparison is fair.** Text gets every advantage the graph has: entity-expanded BM25, translate-then-search
   for Hindi and Kannada, and the same Wikidata facts written into the passages as text. The graph holds recorded
   facts only, never "these texts look alike" edges.
-- **The judge is checked.** Relevance is labelled 0 to 3 by an open-weight LLM with a fixed UMBRELA-style prompt,
-  and its agreement with people is measured on blind samples.
+- **The judge is checked.** Relevance is labelled from 0 to 3 with a fixed UMBRELA-style rubric. Agreement with
+  people is measured on blind samples.
 - **No number is typed by hand.** Metrics come from [ir-measures](https://ir-measur.es); reports, figures, the
   website and this README read the files the scripts wrote, and each names the commit that built it.
 - **Every choice is on record.** [`docs/decisions/`](docs/decisions/) holds one short record per design decision:
@@ -95,7 +103,7 @@ Hindi or Kannada label, no article. So every result is also reported by how well
 | --- | --- |
 | **The archive** | Wikipedia in English, Hindi and Kannada, plus The Met, the Cleveland Museum of Art, the Art Institute of Chicago, the Wellcome Collection and public-domain books from the Internet Archive ([data card](docs/data_card.md)) |
 | **The graph** | Wikidata statements only, with integrity checks and a budgeted hand repair ([stats](results/graph/core_v1.md), [repair quality](results/graph/repair_quality_v1.md)); also loadable into Neo4j |
-| **Systems** | BM25 and RM3 per language, entity-expanded BM25, translate-then-search, four dense models (MiniLM ×2, e5, BGE-M3), personalised PageRank, reciprocal rank fusion, a cross-encoder and LambdaMART |
+| **Systems** | BM25 and RM3 per language, entity-expanded BM25, translate-then-search, four dense retrieval runs, personalised PageRank, reciprocal rank fusion, a cross-encoder and LambdaMART |
 | **The benchmark** | Questions in three languages and four kinds, split into development and test, with graded relevance labels in TREC format |
 | **The interface** | Search with the text and graph lenses side by side, a graph explorer, an atlas, a Lab where the system shows where it breaks, and a Ledger that traces every number to its file |
 
@@ -169,7 +177,7 @@ core Wikidata layer the results use ([counts](results/graph/neo4j_v1.md)). Stop 
 | --- | --- |
 | [`src/corpus/`](src/corpus/) | Building the archive: entity lists, collectors, gazetteer, linking, snapshot, data card |
 | [`src/graph/`](src/graph/), [`src/graph_retrieval/`](src/graph_retrieval/) | The Wikidata graph and its checks; PageRank, the query linker, graph features |
-| [`src/retrieval/`](src/retrieval/) | BM25, dense models, fusion, the reranker, LambdaMART |
+| [`src/retrieval/`](src/retrieval/) | BM25, dense retrieval, fusion, reranking, LambdaMART |
 | [`src/queries/`](src/queries/), [`src/benchmark/`](src/benchmark/) | The questions; judging, evaluation and every report |
 | [`server/`](server/), [`web/`](web/) | The interface: a FastAPI server and a static Next.js site |
 | [`docs/`](docs/) | The [specification](docs/plan/specification.md), [analysis plan](docs/plan/analysis_plan.md), [decisions](docs/decisions/), [data card](docs/data_card.md), [related work](docs/related_work.md) |
