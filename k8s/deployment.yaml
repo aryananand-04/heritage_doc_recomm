@@ -16,13 +16,19 @@ spec:
       labels:
         app: heritagerec
     spec:
-      terminationGracePeriodSeconds: 10
+      terminationGracePeriodSeconds: 15
       containers:
         - name: server
           image: heritagerec:runtime
           imagePullPolicy: IfNotPresent # loaded into the cluster with `kind load docker-image`
           ports:
             - containerPort: 8080
+          # A deleted pod keeps answering for 5 s while the Service stops sending it requests; without this a few
+          # requests reach it after it has stopped (3 of 193 in the first CI run).
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
           readinessProbe:
             httpGet:
               path: /api/health
