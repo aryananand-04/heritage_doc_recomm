@@ -1,0 +1,57 @@
+{
+  "built": "2026-12-09T15:15:47+00:00",
+  "cluster": "kind, Kubernetes v1.35.0",
+  "replicas": 2,
+  "probe": "GET /api/health every 50 ms through the NodePort",
+  "kills": [
+    {
+      "killed": "heritagerec-599b8d65d6-jmrmf",
+      "replacement": [
+        "heritagerec-599b8d65d6-5m5dt"
+      ],
+      "recovery_s": 3.76,
+      "requests_during": 68,
+      "failed_during": 0
+    },
+    {
+      "killed": "heritagerec-599b8d65d6-5m5dt",
+      "replacement": [
+        "heritagerec-599b8d65d6-22bq7"
+      ],
+      "recovery_s": 3.99,
+      "requests_during": 72,
+      "failed_during": 0
+    },
+    {
+      "killed": "heritagerec-599b8d65d6-22bq7",
+      "replacement": [
+        "heritagerec-599b8d65d6-8c8xp"
+      ],
+      "recovery_s": 2.7,
+      "requests_during": 48,
+      "failed_during": 0
+    },
+    {
+      "killed": "heritagerec-599b8d65d6-8c8xp",
+      "replacement": [
+        "heritagerec-599b8d65d6-7zp77"
+      ],
+      "recovery_s": 4.0,
+      "requests_during": 73,
+      "failed_during": 0
+    },
+    {
+      "killed": "heritagerec-599b8d65d6-7zp77",
+      "replacement": [
+        "heritagerec-599b8d65d6-v54z9"
+      ],
+      "recovery_s": 3.75,
+      "requests_during": 67,
+      "failed_during": 0
+    }
+  ],
+  "median_recovery_s": 3.76,
+  "max_recovery_s": 4.0,
+  "requests_during_recovery": 328,
+  "failed_during_recovery": 0
+}
